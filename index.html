@@ -1,0 +1,1720 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>What Do You Want To Eat? - Memory Game</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <style>
+        /* Custom Fonts & Animations */
+        @import url('https://fonts.googleapis.com/css2?family=Quicksand:wght@400;700;900&display=swap');
+        
+        body {
+            font-family: 'Quicksand', sans-serif;
+            /* Retro 50s Diner Theme gradient (Mint, Cream, Cherry Red) */
+            background-image: url('background.png'), linear-gradient(135deg, #5eead4 0%, #fef3c7 50%, #e11d48 100%);
+            background-color: #fdfbfb;
+            background-size: cover;
+            background-position: center;
+            background-attachment: fixed;
+            background-repeat: no-repeat;
+            user-select: none;
+            overflow-x: hidden;
+        }
+
+        /* 3D Card Flip Effects */
+        .scene {
+            perspective: 1000px;
+        }
+        .card {
+            width: 100%;
+            padding-bottom: 100%; /* 1:1 Aspect Ratio */
+            position: relative;
+            cursor: pointer;
+        }
+        .card-inner {
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            transition: transform 0.6s cubic-bezier(0.4, 0.2, 0.2, 1);
+            transform-style: preserve-3d;
+        }
+        .card.is-flipped .card-inner {
+            transform: rotateY(180deg);
+        }
+        .card-face {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            backface-visibility: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 1.5rem;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+            font-size: 5rem;
+        }
+        .card-front {
+            background: linear-gradient(135deg, #60a5fa, #3b82f6);
+            color: white;
+            border: 6px solid #2563eb;
+            text-shadow: 2px 2px 0 #1e40af, -1px -1px 0 #1e40af, 1px -1px 0 #1e40af, -1px 1px 0 #1e40af, 1px 1px 0 #1e40af;
+        }
+        .card-front:hover {
+            background: linear-gradient(135deg, #3b82f6, #2563eb);
+            transform: scale(1.05);
+            transition: transform 0.2s;
+        }
+        .card-back {
+            transform: rotateY(180deg);
+            background-color: white;
+        }
+        .card-back.point {
+            background: linear-gradient(135deg, #fef08a, #facc15);
+            border: 6px solid #eab308;
+            font-size: 6rem;
+        }
+        .card-back.bomb {
+            background: linear-gradient(135deg, #f87171, #ef4444);
+            border: 6px solid #b91c1c;
+            font-size: 6rem;
+        }
+
+        /* Animations */
+        @keyframes popIn {
+            0% { transform: scale(0.5); opacity: 0; }
+            80% { transform: scale(1.1); opacity: 1; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .animate-pop { animation: popIn 0.5s ease-out forwards; }
+
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            10%, 30%, 50%, 70%, 90% { transform: translateX(-10px) rotate(-5deg); }
+            20%, 40%, 60%, 80% { transform: translateX(10px) rotate(5deg); }
+        }
+        .shake-screen { animation: shake 0.6s cubic-bezier(.36,.07,.19,.97) both; }
+
+        @keyframes flashRed {
+            0% { background-color: rgba(239, 68, 68, 0); }
+            50% { background-color: rgba(239, 68, 68, 0.5); }
+            100% { background-color: rgba(239, 68, 68, 0); }
+        }
+        #flash-overlay {
+            position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
+            pointer-events: none; z-index: 50; display: none;
+        }
+        .flash-active { display: block !important; animation: flashRed 0.8s ease-out forwards; }
+
+        /* Timer Bar */
+        .timer-bar-container { width: 100%; height: 20px; background-color: #e5e7eb; border-radius: 9999px; overflow: hidden; }
+        .timer-bar { height: 100%; background-color: #3b82f6; transition: width 1s linear, background-color 1s; }
+        
+        .floating { animation: floating 3s ease-in-out infinite; }
+        @keyframes floating { 0% { transform: translateY(0px); } 50% { transform: translateY(-10px); } 100% { transform: translateY(0px); } }
+
+        /* Highlight Circle Animation */
+        @keyframes pulseCircle {
+            0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); }
+            70% { transform: scale(1); box-shadow: 0 0 0 20px rgba(239, 68, 68, 0); }
+            100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+        }
+        .animate-circle { animation: pulseCircle 2s infinite; }
+    </style>
+</head>
+<body class="h-screen flex flex-col">
+
+    <!-- Tailwind Dynamic Compilation Safeguard -->
+    <div class="hidden grid-cols-3 grid-cols-4 grid-cols-5 grid-cols-6 grid-cols-7"></div>
+
+    <!-- Flash Overlay for Bomb -->
+    <div id="flash-overlay"></div>
+
+    <!-- Header / Scoreboard -->
+    <header class="bg-white/90 backdrop-blur-sm shadow-xl p-3 flex justify-between items-center z-10 border-b-4 border-blue-200 shrink-0">
+        <h1 id="main-header-title" class="text-3xl font-black text-transparent bg-clip-text bg-gradient-to-r from-blue-600 to-purple-600 tracking-wider drop-shadow-sm">
+            <i class="fa-solid fa-house mr-3 text-blue-600"></i>HOME
+        </h1>
+        <div id="scoreboard" class="flex gap-4">
+            <!-- Teams will be injected here -->
+        </div>
+    </header>
+
+    <!-- Main Game Area -->
+    <main class="flex-grow relative overflow-hidden flex flex-col items-center justify-center p-2 md:p-6" id="main-container">
+        
+        <!-- View 1: Setup (Home) -->
+        <div id="view-setup" class="bg-white rounded-[2.5rem] shadow-2xl p-12 max-w-3xl w-full text-center animate-pop border-8 border-orange-100">
+            <i class="fa-solid fa-utensils text-8xl text-orange-500 mb-8 drop-shadow-md"></i>
+            <h2 class="text-6xl font-black text-gray-800 mb-8">Welcome to the Restaurant!</h2>
+            <p class="text-gray-600 mb-10 text-3xl font-bold">How many teams are playing?</p>
+            <div class="flex justify-center flex-wrap gap-6 mb-4">
+                <button onclick="startGame(3)" class="bg-orange-100 hover:bg-orange-200 text-orange-700 font-black py-6 px-10 rounded-2xl text-4xl transition-transform hover:scale-110 border-4 border-orange-300 shadow-lg">3 Teams</button>
+                <button onclick="startGame(4)" class="bg-orange-100 hover:bg-orange-200 text-orange-700 font-black py-6 px-10 rounded-2xl text-4xl transition-transform hover:scale-110 border-4 border-orange-300 shadow-lg">4 Teams</button>
+                <button onclick="startGame(5)" class="bg-orange-100 hover:bg-orange-200 text-orange-700 font-black py-6 px-10 rounded-2xl text-4xl transition-transform hover:scale-110 border-4 border-orange-300 shadow-lg">5 Teams</button>
+                <button onclick="startGame(6)" class="bg-orange-100 hover:bg-orange-200 text-orange-700 font-black py-6 px-10 rounded-2xl text-4xl transition-transform hover:scale-110 border-4 border-orange-300 shadow-lg">6 Teams</button>
+            </div>
+        </div>
+
+        <!-- View 2: Vocabulary -->
+        <div id="view-vocabulary" class="hidden w-full max-w-[95vw] flex flex-col items-center">
+            
+            <!-- Vocab Sub-phase 0: Menu -->
+            <div id="vocab-phase-menu" class="w-full max-w-5xl flex justify-center gap-8 bg-white p-16 rounded-[3rem] shadow-2xl border-t-[12px] border-blue-500 transition-all">
+                <button onclick="startVocabMode('learn')" class="flex flex-col items-center justify-center bg-blue-100 hover:bg-blue-200 text-blue-700 font-black py-10 px-8 rounded-3xl text-5xl transition-transform hover:scale-110 border-4 border-blue-300 shadow-lg w-1/3">
+                    <i class="fa-solid fa-book-open text-8xl mb-6"></i> Vocabulary
+                </button>
+                <button onclick="startVocabMode('spell')" class="flex flex-col items-center justify-center bg-purple-100 hover:bg-purple-200 text-purple-700 font-black py-10 px-8 rounded-3xl text-5xl transition-transform hover:scale-110 border-4 border-purple-300 shadow-lg w-1/3">
+                    <i class="fa-solid fa-spell-check text-8xl mb-6"></i> Spelling
+                </button>
+                <button onclick="startVocabMode('more')" class="flex flex-col items-center justify-center bg-green-100 hover:bg-green-200 text-green-700 font-black py-10 px-8 rounded-3xl text-5xl transition-transform hover:scale-110 border-4 border-green-300 shadow-lg w-1/3">
+                    <i class="fa-solid fa-plus text-8xl mb-6"></i> More Words
+                </button>
+            </div>
+
+            <!-- Vocab Sub-phase 1: Learn Card -->
+            <div id="vocab-phase-learn" class="hidden w-full max-w-5xl flex flex-col items-center justify-center bg-white p-12 rounded-[3rem] shadow-2xl border-t-[12px] border-blue-500 transition-all">
+                
+                <!-- Massive Flip Card -->
+                <div class="scene w-[36rem] h-[36rem] mb-12">
+                    <div class="card" id="vocab-card" onclick="flipVocabCard()">
+                        <div class="card-inner">
+                            <div class="card-face card-front" id="vocab-card-front">
+                                <!-- Icon Injected Here -->
+                            </div>
+                            <div class="card-face card-back bg-white border-[12px] border-blue-500 flex flex-col items-center justify-center p-8 text-center" id="vocab-card-back">
+                                <!-- Word Injected Here -->
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Small Next Button -->
+                <button onclick="nextVocabWord()" class="bg-blue-500 hover:bg-blue-600 text-white font-bold py-4 px-12 rounded-2xl text-3xl shadow-xl transition-transform hover:scale-105 border-b-8 border-blue-700">
+                    Next Word <i class="fa-solid fa-arrow-right ml-2"></i>
+                </button>
+            </div>
+
+            <!-- Vocab Sub-phase 2: Spell / Fix Hammer -->
+            <div id="vocab-phase-spell" class="hidden w-full max-w-[95vw] flex flex-col items-center bg-white p-12 md:p-16 rounded-[3rem] shadow-2xl border-t-[12px] border-purple-500 transition-all">
+                <div class="mb-12 drop-shadow-xl" id="spell-icon">🍔</div>
+                
+                <div id="spell-letters" class="flex flex-row flex-nowrap justify-center gap-1 md:gap-3 mb-14 min-h-[8rem] w-full px-2">
+                    <!-- Jumbled letter boxes injected here -->
+                </div>
+
+                <!-- Fix Hammer Button -->
+                <button id="spell-hammer-btn" onclick="fixSpelling()" class="bg-amber-500 hover:bg-amber-600 text-white font-black py-4 px-12 rounded-2xl text-3xl shadow-xl transition-transform hover:scale-105 border-b-8 border-amber-700 group flex items-center">
+                    <i class="fa-solid fa-hammer mr-4 text-4xl group-hover:-rotate-45 group-hover:scale-125 transition-transform origin-bottom-right" id="hammer-icon"></i> Fix Letters
+                </button>
+
+                <!-- Small Next Button -->
+                <button id="spell-next-btn" onclick="nextVocabWord()" class="hidden bg-green-500 hover:bg-green-600 text-white font-bold py-3 px-8 rounded-xl text-xl shadow-lg transition-transform hover:scale-105 border-b-4 border-green-700">
+                    Next Word <i class="fa-solid fa-forward-step ml-2"></i>
+                </button>
+            </div>
+        </div>
+
+        <!-- View 8: Game Menu -->
+        <div id="view-game-menu" class="hidden w-full max-w-5xl flex justify-center gap-12 bg-white p-16 rounded-[3rem] shadow-2xl border-t-[12px] border-blue-500 transition-all animate-pop">
+            <button onclick="showHowToPlay()" class="flex flex-col items-center justify-center bg-yellow-100 hover:bg-yellow-200 text-yellow-700 font-black py-12 px-16 rounded-3xl text-5xl transition-transform hover:scale-110 border-4 border-yellow-300 shadow-lg w-1/2">
+                <i class="fa-solid fa-circle-question text-[6rem] mb-6"></i> How to Play
+            </button>
+            <button onclick="beginNewGame()" class="flex flex-col items-center justify-center bg-green-100 hover:bg-green-200 text-green-700 font-black py-12 px-16 rounded-3xl text-5xl transition-transform hover:scale-110 border-4 border-green-300 shadow-lg w-1/2">
+                <i class="fa-solid fa-play text-[6rem] mb-6"></i> Start
+            </button>
+        </div>
+
+        <!-- View 9: How to Play -->
+        <div id="view-how-to-play" class="hidden w-full max-w-7xl bg-white p-12 rounded-[3rem] shadow-2xl border-t-[12px] border-blue-500 flex flex-col items-center animate-pop">
+            <h2 class="text-[4rem] font-black text-blue-600 mb-10"><i class="fa-solid fa-circle-info mr-4"></i>How to Play</h2>
+            
+            <div class="flex gap-6 w-full mb-12">
+                <!-- Step 1: Pictures with Prices Circle It -->
+                <div class="flex-1 bg-yellow-50 p-8 rounded-[2rem] border-4 border-yellow-200 flex flex-col items-center text-center shadow-inner">
+                    <h3 class="text-3xl font-black text-yellow-700 mb-6">1. Memorize Orders</h3>
+                    <div class="relative bg-white p-6 rounded-3xl border-4 border-gray-200 shadow-md">
+                        <!-- Fake circle -->
+                        <div class="absolute -inset-4 border-[6px] border-red-500 rounded-[2rem] z-20 pointer-events-none animate-circle"></div>
+                        <div class="flex gap-4 items-center justify-center mb-4">
+                            <img src="customer_1.png" alt="🧑" class="h-24 w-auto object-contain text-5xl text-gray-400 flex items-center justify-center">
+                            <i class="fa-solid fa-arrow-right text-2xl text-gray-400"></i>
+                            <img src="hamburger_1.png" alt="🍔" class="h-24 w-auto object-contain text-5xl text-gray-400 flex items-center justify-center">
+                        </div>
+                        <div class="text-2xl font-black text-green-600 bg-green-50 px-4 py-2 rounded-xl border-4 border-green-200">I want <span class="lowercase">a hamburger</span></div>
+                    </div>
+                </div>
+
+                <!-- Step 2: Show the question -->
+                <div class="flex-1 bg-purple-50 p-8 rounded-[2rem] border-4 border-purple-200 flex flex-col items-center justify-center text-center shadow-inner">
+                    <h3 class="text-3xl font-black text-purple-700 mb-6">2. Answer the Question</h3>
+                    <div class="bg-white p-8 rounded-3xl border-4 border-gray-200 shadow-md w-full">
+                        <p class="text-3xl font-black text-gray-700 mb-6">What do you want to eat?</p>
+                        <p class="text-4xl font-black text-blue-600 leading-relaxed">I want <span class="border-b-4 border-blue-600 px-4">________</span>.</p>
+                    </div>
+                </div>
+
+                <!-- Step 3: Landmine for points -->
+                <div class="flex-1 bg-red-50 p-8 rounded-[2rem] border-4 border-red-200 flex flex-col items-center justify-center text-center shadow-inner">
+                    <h3 class="text-3xl font-black text-red-700 mb-6">3. Collect Coins & Avoid Landmines!</h3>
+                    <div class="flex gap-8 justify-center">
+                        <div class="bg-white border-4 border-yellow-400 rounded-3xl p-6 shadow-md">
+                            <img src="coin.gif" alt="⭐" class="h-24 w-24 object-contain text-5xl text-gray-400 flex items-center justify-center">
+                        </div>
+                        <div class="bg-white border-4 border-red-400 rounded-3xl p-6 shadow-md">
+                            <img src="bomb.gif" alt="💣" class="h-24 w-24 object-contain text-5xl text-gray-400 flex items-center justify-center">
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <button onclick="backToGameMenu()" class="bg-gray-500 hover:bg-gray-600 text-white font-bold py-4 px-12 rounded-full text-3xl shadow-xl transition-transform hover:scale-105 border-b-4 border-gray-700">
+                <i class="fa-solid fa-arrow-left mr-2"></i> Back to Game Menu
+            </button>
+        </div>
+
+        <!-- View 3: Memorize Phase -->
+        <div id="view-memorize" class="hidden w-full h-full flex flex-col items-center justify-between py-2">
+            <!-- Title -->
+            <div class="bg-yellow-100 border-4 border-yellow-400 text-yellow-800 px-8 py-2 rounded-full font-black text-4xl xl:text-5xl mb-4 shadow-xl floating shrink-0">
+                What do you want to eat?
+            </div>
+            
+            <!-- Horizontal Items Grid (Dynamic Cols) -->
+            <div id="memorize-items" class="grid gap-4 md:gap-8 w-full px-2 max-w-[98vw] shrink-0 mx-auto">
+                <!-- Items injected here -->
+            </div>
+            
+            <!-- Timer -->
+            <div class="w-full max-w-4xl bg-white p-4 rounded-3xl shadow-xl flex flex-col items-center border-4 border-gray-100 shrink-0 mt-4">
+                <div class="text-3xl font-black text-gray-600 mb-2">Time Remaining: <span id="timer-text" class="text-blue-600">10</span>s</div>
+                <div class="timer-bar-container h-6 rounded-full bg-gray-200 shadow-inner w-full">
+                    <div id="timer-bar" class="timer-bar rounded-full" style="width: 100%;"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- View 4: Question Phase (Side-by-Side Layout) -->
+        <div id="view-question" class="hidden w-full max-w-[95vw] bg-white rounded-[3rem] shadow-2xl p-10 flex gap-12 border-t-[12px] border-blue-500">
+            
+            <!-- Left Side: Question & Character -->
+            <div class="w-1/2 flex flex-col items-center justify-center border-r-4 border-dashed border-gray-200 pr-12">
+                <h3 class="text-5xl font-black text-gray-800 mb-10 leading-tight text-center" id="q-question-text">
+                    What do you want to eat?
+                </h3>
+                <div class="text-[12rem] drop-shadow-xl hover:scale-110 transition-transform bg-blue-50 p-10 rounded-full border-8 border-blue-100" id="question-icon">🧑</div>
+            </div>
+
+            <!-- Right Side: Pattern, Choices & Reveal -->
+            <div class="w-1/2 flex flex-col items-center justify-center pl-12">
+                <div class="bg-gray-50 p-10 rounded-[2rem] w-full mb-8 shadow-inner border-4 border-gray-200 flex flex-col items-center">
+                    
+                    <!-- Dynamic Sentence Pattern -->
+                    <p class="text-[4rem] font-black text-gray-700 leading-normal text-center w-full">
+                        <span id="q-pronoun-start">I want</span> 
+                        <span id="q-blank" class="inline-block min-w-[300px] border-b-8 border-blue-400 mx-2 text-black px-4 text-center transition-all duration-300">________</span>.
+                    </p>
+                    
+                    <!-- Choices (Places) -->
+                    <div class="mt-12 border-t-4 border-dashed border-gray-300 w-full pt-10 flex flex-col items-center">
+                        <p class="text-3xl text-gray-500 font-bold mb-8 uppercase tracking-widest bg-white px-6 py-2 rounded-full shadow-sm">Select the Food</p>
+                        <div id="price-choices" class="flex flex-wrap justify-center gap-6">
+                            <!-- Place pills injected here -->
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Reveal Button -->
+                <button id="btn-reveal" onclick="revealAnswer()" class="bg-purple-500 hover:bg-purple-600 text-white font-bold py-6 px-16 rounded-full text-4xl shadow-xl transition-transform hover:scale-105 border-b-4 border-purple-700 w-auto">
+                    <i class="fa-solid fa-eye mr-2"></i> Reveal Answer
+                </button>
+            </div>
+        </div>
+
+        <!-- View 5: Reveal Phase -->
+        <div id="view-reveal" class="hidden w-full h-full flex flex-col items-center justify-between py-2">
+            <!-- Correct Sentence Banner -->
+            <div class="bg-green-100 border-8 border-green-500 text-green-800 px-12 py-4 rounded-full font-black text-5xl mb-4 shadow-2xl animate-pop shrink-0">
+                <span id="reveal-sentence">I want hamburger.</span>
+            </div>
+            
+            <!-- Horizontal Reveal Items (Dynamic Cols) -->
+            <div id="reveal-items" class="grid gap-4 md:gap-8 w-full px-2 max-w-[98vw] shrink-0 mx-auto">
+                <!-- Circled items injected here -->
+            </div>
+
+            <!-- Judge Controls -->
+            <div id="judge-controls" class="flex gap-8 w-full max-w-4xl shrink-0 mt-6">
+                <button onclick="handleCorrect()" class="flex-1 bg-green-500 hover:bg-green-600 text-white font-black py-6 px-8 rounded-2xl text-4xl shadow-xl transition-transform hover:scale-105 border-b-8 border-green-700">
+                    <i class="fa-solid fa-check mr-3"></i> Correct!
+                </button>
+                <button onclick="handleIncorrect()" class="flex-1 bg-red-500 hover:bg-red-600 text-white font-black py-6 px-8 rounded-2xl text-4xl shadow-xl transition-transform hover:scale-105 border-b-8 border-red-700">
+                    <i class="fa-solid fa-rotate-right mr-3"></i> Try Again
+                </button>
+            </div>
+        </div>
+
+        <!-- View 6: Reward Phase -->
+        <div id="view-reward" class="hidden w-full h-full flex flex-col items-center justify-center py-2 animate-pop">
+            
+            <!-- Slimmer Top Banner -->
+            <div class="bg-white rounded-2xl shadow-xl px-6 py-2 md:py-3 mb-4 flex items-center justify-between w-full max-w-4xl border-b-4 border-amber-400 shrink-0">
+                <div class="text-xl md:text-2xl font-black text-blue-600 flex items-center gap-3">
+                    <i class="fa-solid fa-hand-pointer animate-bounce text-2xl md:text-3xl"></i> 
+                    <span>Click a Team above to bank points!</span>
+                </div>
+                <div class="text-2xl md:text-3xl font-black text-amber-600 bg-amber-50 px-4 py-2 md:px-6 rounded-xl border-4 border-amber-300 shadow-inner flex items-center">
+                    Round Points: <span id="round-points-display" class="text-3xl md:text-4xl ml-2">0</span>
+                </div>
+            </div>
+
+            <!-- 2-Row Layout -->
+            <div id="cards-grid" class="grid grid-cols-6 gap-2 sm:gap-4 w-full max-w-[95vw] lg:max-w-5xl shrink-0 mx-auto mb-4">
+                <!-- Cards injected here -->
+            </div>
+
+            <!-- Always visible Next Round Button -->
+            <div class="flex gap-6 items-center justify-center shrink-0 mt-2">
+                <button id="btn-next-turn" onclick="nextRound()" class="bg-blue-500 hover:bg-blue-600 text-white font-black py-3 px-8 rounded-xl text-xl md:text-2xl shadow-lg transition-transform hover:scale-105 border-b-4 border-blue-700">
+                    Next Round <i class="fa-solid fa-forward-step ml-2"></i>
+                </button>
+            </div>
+        </div>
+
+        <!-- View 7: Total (Teacher Score Management) -->
+        <div id="view-total" class="hidden w-full max-w-[95vw] flex flex-col items-center animate-pop">
+            
+            <div id="total-grid" class="grid grid-cols-2 md:grid-cols-3 gap-8 w-full max-w-7xl">
+                <!-- Total score cards injected here -->
+            </div>
+        </div>
+
+        <!-- View 10: Practice Menu -->
+        <div id="view-practice-menu" class="hidden w-full max-w-5xl flex justify-center gap-12 bg-white p-16 rounded-[3rem] shadow-2xl border-t-[12px] border-blue-500 transition-all animate-pop">
+            <button onclick="startPracticeMode('read')" class="flex flex-col items-center justify-center bg-blue-100 hover:bg-blue-200 text-blue-700 font-black py-10 px-16 rounded-3xl text-5xl transition-transform hover:scale-110 border-4 border-blue-300 shadow-lg w-1/2">
+                <i class="fa-solid fa-pen-to-square text-8xl mb-6"></i> Reading
+            </button>
+            <button onclick="startPracticeMode('gallery')" class="flex flex-col items-center justify-center bg-green-100 hover:bg-green-200 text-green-700 font-black py-10 px-16 rounded-3xl text-5xl transition-transform hover:scale-110 border-4 border-green-300 shadow-lg w-1/2">
+                <i class="fa-solid fa-images text-8xl mb-6"></i> All Words
+            </button>
+        </div>
+
+        <!-- View 11: Practice Reading -->
+        <div id="view-practice-read" class="hidden w-full h-full flex flex-col items-center justify-center py-2 animate-pop">
+            <div class="w-full max-w-7xl bg-white p-8 md:p-12 rounded-[3rem] shadow-2xl border-t-[12px] border-blue-500 flex flex-col">
+                <!-- Header Counter -->
+                <div class="flex justify-between items-center mb-8 border-b-4 border-gray-100 pb-6">
+                    <span class="text-4xl font-black text-gray-500" id="practice-counter">Question 1 / 5</span>
+                </div>
+                
+                <div class="flex gap-12 w-full">
+                    <!-- Left Side: Image with Label Tag -->
+                    <div class="w-1/3 flex flex-col items-center justify-center relative">
+                        <img id="practice-img" src="" alt="🍔" class="w-64 h-64 object-contain drop-shadow-xl z-10 text-[8rem] flex items-center justify-center text-gray-400">
+                    </div>
+                    
+                    <!-- Right Side: Prompt and Buttons -->
+                    <div class="w-2/3 flex flex-col">
+                        <div id="practice-prompt" class="text-4xl font-black text-gray-700 mb-10 leading-relaxed bg-gray-50 p-6 rounded-3xl border-4 border-gray-100 shadow-inner">
+                            Choose the correct sentence.
+                        </div>
+                        
+                        <div id="practice-options" class="flex flex-col gap-4">
+                            <!-- Option Buttons Injected Here -->
+                        </div>
+                        
+                        <div class="mt-8 flex justify-end">
+                            <button id="btn-practice-next" onclick="nextPracticeQuestion()" class="hidden bg-blue-500 hover:bg-blue-600 text-white font-bold py-4 px-10 rounded-2xl text-3xl shadow-xl transition-transform hover:scale-105 border-b-8 border-blue-700">
+                                Next Question <i class="fa-solid fa-arrow-right ml-2"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- View 16: Practice Gallery -->
+        <div id="view-practice-gallery" class="hidden w-full h-full flex flex-col items-center justify-start py-6 animate-pop overflow-y-auto">
+            <h2 class="text-[4rem] font-black text-green-600 mb-8 drop-shadow-md shrink-0">
+                <i class="fa-solid fa-images mr-4"></i> All Words
+            </h2>
+            <div class="w-full max-w-[98vw] bg-white p-8 md:p-12 rounded-[3rem] shadow-2xl border-t-[12px] border-green-500 flex flex-col">
+                <div id="practice-gallery-grid" class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-7 gap-4 xl:gap-6 w-full">
+                    <!-- Gallery items injected here -->
+                </div>
+                
+                <div class="mt-12 flex justify-center">
+                    <button onclick="switchView('practice_menu')" class="bg-gray-500 hover:bg-gray-600 text-white font-bold py-4 px-12 rounded-full text-3xl shadow-xl transition-transform hover:scale-105 border-b-4 border-gray-700">
+                        <i class="fa-solid fa-arrow-left mr-2"></i> Back to Menu
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- View 13: Story Menu -->
+        <div id="view-story-menu" class="hidden w-full max-w-4xl flex justify-center gap-12 bg-white p-16 rounded-[3rem] shadow-2xl border-t-[12px] border-orange-500 transition-all animate-pop">
+            <button onclick="startStoryMode('tf')" class="flex flex-col items-center justify-center bg-orange-100 hover:bg-orange-200 text-orange-700 font-black py-10 px-16 rounded-3xl text-5xl transition-transform hover:scale-110 border-4 border-orange-300 shadow-lg w-1/2">
+                <i class="fa-solid fa-check-double text-8xl mb-6"></i> True or False
+            </button>
+            <button onclick="startStoryMode('seq')" class="flex flex-col items-center justify-center bg-pink-100 hover:bg-pink-200 text-pink-700 font-black py-10 px-16 rounded-3xl text-5xl transition-transform hover:scale-110 border-4 border-pink-300 shadow-lg w-1/2">
+                <i class="fa-solid fa-list-ol text-8xl mb-6"></i> Sequencing
+            </button>
+        </div>
+
+        <!-- View 14: Story True/False -->
+        <div id="view-story-tf" class="hidden w-full h-full flex flex-col items-center justify-center py-4 animate-pop">
+            <h2 class="text-[4rem] font-black text-orange-600 mb-6 drop-shadow-md shrink-0">
+                <i class="fa-solid fa-check-double mr-4"></i> True or False
+            </h2>
+            <div class="w-full max-w-6xl bg-white p-12 rounded-[3rem] shadow-2xl border-t-[12px] border-orange-500 flex flex-col items-center">
+                <div class="flex justify-between items-center mb-8 border-b-4 border-gray-100 w-full pb-6">
+                    <span class="text-4xl font-black text-gray-500" id="story-tf-counter">Question 1 / 10</span>
+                </div>
+                
+                <div class="flex flex-row w-full gap-12 items-stretch justify-between">
+                    <!-- Left Side: Image and Question -->
+                    <div class="w-2/3 flex flex-col items-center justify-center bg-gray-50 p-10 rounded-[3rem] border-4 border-gray-200 shadow-inner">
+                        <div id="story-tf-img-container" class="h-64 w-full flex items-center justify-center mb-8"></div>
+                        <p id="story-tf-question" class="text-[4rem] font-black text-gray-700 leading-tight text-center">
+                            Question text here
+                        </p>
+                    </div>
+
+                    <!-- Right Side: Buttons -->
+                    <div class="w-1/3 flex flex-col gap-6 justify-center">
+                        <button onclick="checkStoryTfAnswer(true, this)" class="story-tf-btn w-full bg-gray-50 hover:bg-green-50 text-gray-500 hover:text-green-600 border-4 border-gray-200 hover:border-green-400 font-black py-8 rounded-3xl text-5xl shadow-md transition-all cursor-pointer">
+                            <i class="fa-solid fa-check mb-4 text-7xl block"></i> TRUE
+                        </button>
+                        <button onclick="checkStoryTfAnswer(false, this)" class="story-tf-btn w-full bg-gray-50 hover:bg-red-50 text-gray-500 hover:text-red-600 border-4 border-gray-200 hover:border-red-400 font-black py-8 rounded-3xl text-5xl shadow-md transition-all cursor-pointer">
+                            <i class="fa-solid fa-xmark mb-4 text-7xl block"></i> FALSE
+                        </button>
+                        <button id="btn-story-tf-next" onclick="nextStoryTf()" class="hidden w-full bg-blue-500 hover:bg-blue-600 text-white font-bold py-6 rounded-3xl text-3xl shadow-xl transition-transform hover:scale-105 border-b-8 border-blue-700 mt-4">
+                            Next Question <i class="fa-solid fa-arrow-right ml-2"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- View 15: Story Sequencing -->
+        <div id="view-story-seq" class="hidden w-full max-w-[95vw] flex flex-col items-center animate-pop">
+            <h2 class="text-[4rem] font-black text-pink-600 mb-6 drop-shadow-md">
+                <i class="fa-solid fa-list-ol mr-4"></i> Sequencing
+            </h2>
+            <div class="w-full max-w-7xl bg-white p-10 rounded-[3rem] shadow-2xl border-t-[12px] border-pink-500 flex flex-col items-center">
+                <div class="flex justify-between items-center mb-6 border-b-4 border-gray-100 w-full pb-4">
+                    <span class="text-3xl font-black text-gray-500" id="story-seq-counter">Set 1 / 2</span>
+                </div>
+                
+                <div class="flex flex-col md:flex-row gap-8 w-full mb-8">
+                    <!-- Left Side: Empty Boxes / Answer Zone -->
+                    <div class="w-full md:w-1/2 flex flex-col gap-4 bg-gray-50 p-6 rounded-[2rem] border-4 border-gray-200 shadow-inner" id="seq-left-zone">
+                        <!-- Slots injected here -->
+                    </div>
+
+                    <!-- Right Side: Sentences Bank -->
+                    <div class="w-full md:w-1/2 flex flex-col gap-4 bg-white p-6 rounded-[2rem] border-4 border-gray-100 shadow-sm" id="seq-right-zone">
+                        <!-- Sentences injected here -->
+                    </div>
+                </div>
+
+                <div class="flex gap-6 h-20 items-center justify-center w-full">
+                    <button id="btn-seq-reveal" onclick="revealSeqAnswer()" class="bg-purple-500 hover:bg-purple-600 text-white font-black py-4 px-12 rounded-2xl text-3xl shadow-xl transition-transform hover:scale-105 border-b-8 border-purple-700">
+                        <i class="fa-solid fa-eye mr-3"></i> Reveal Answer
+                    </button>
+                    
+                    <button id="btn-seq-next" onclick="nextSeqQuestion()" class="hidden bg-blue-500 hover:bg-blue-600 text-white font-bold py-4 px-12 rounded-2xl text-3xl shadow-xl transition-transform hover:scale-105 border-b-8 border-blue-700">
+                        Next Set <i class="fa-solid fa-arrow-right ml-2"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+    </main>
+
+    <!-- Bottom Navigation Bar -->
+    <nav class="bg-white/95 backdrop-blur-md shadow-[0_-10px_25px_-5px_rgba(0,0,0,0.1)] py-2 px-4 border-t-4 border-blue-200 z-20 flex-shrink-0">
+        <div class="max-w-6xl mx-auto flex justify-between items-center gap-4">
+            <button id="nav-btn-home" onclick="navTo('home')" class="nav-btn flex flex-col items-center justify-center w-28 py-2 text-blue-600 scale-110 transition-all rounded-xl bg-blue-100 border-b-4 border-blue-500 shadow-sm cursor-pointer">
+                <i class="fa-solid fa-house text-3xl mb-1"></i>
+                <span class="font-black text-sm uppercase tracking-wider">Home</span>
+            </button>
+            <button id="nav-btn-vocab" onclick="navTo('vocabulary')" class="nav-btn flex flex-col items-center justify-center w-24 py-2 text-gray-400 hover:text-blue-500 hover:scale-110 transition-all rounded-xl hover:bg-blue-50 cursor-pointer">
+                <i class="fa-solid fa-book-open text-3xl mb-1"></i>
+                <span class="font-black text-sm uppercase tracking-wider">Vocabulary</span>
+            </button>
+            <button id="nav-btn-game" onclick="navTo('game')" class="nav-btn flex flex-col items-center justify-center w-24 py-2 text-gray-400 hover:text-blue-500 hover:scale-110 transition-all rounded-xl hover:bg-blue-50 cursor-pointer">
+                <i class="fa-solid fa-gamepad text-3xl mb-1"></i>
+                <span class="font-black text-sm uppercase tracking-wider">Game</span>
+            </button>
+            <button id="nav-btn-story" onclick="navTo('story')" class="nav-btn flex flex-col items-center justify-center w-24 py-2 text-gray-400 hover:text-blue-500 hover:scale-110 transition-all rounded-xl hover:bg-blue-50 cursor-pointer">
+                <i class="fa-solid fa-book text-3xl mb-1"></i>
+                <span class="font-black text-sm uppercase tracking-wider">Story</span>
+            </button>
+            <button id="nav-btn-practice" onclick="navTo('practice')" class="nav-btn flex flex-col items-center justify-center w-24 py-2 text-gray-400 hover:text-blue-500 hover:scale-110 transition-all rounded-xl hover:bg-blue-50 cursor-pointer">
+                <i class="fa-solid fa-pen-to-square text-3xl mb-1"></i>
+                <span class="font-black text-sm uppercase tracking-wider">Practice</span>
+            </button>
+            <button id="nav-btn-total" onclick="navTo('total')" class="nav-btn flex flex-col items-center justify-center w-24 py-2 text-gray-400 hover:text-blue-500 hover:scale-110 transition-all rounded-xl hover:bg-blue-50 cursor-pointer">
+                <i class="fa-solid fa-chart-column text-3xl mb-1"></i>
+                <span class="font-black text-sm uppercase tracking-wider">Total</span>
+            </button>
+        </div>
+    </nav>
+
+    <!-- Audio Elements for Sound Effects -->
+    <audio id="audio-coin" src="coin.mp3" preload="auto"></audio>
+    <audio id="audio-bomb" src="bomb.mp3" preload="auto"></audio>
+
+    <!-- Custom Modal Message -->
+    <div id="custom-modal" class="fixed inset-0 bg-black bg-opacity-60 z-50 hidden flex items-center justify-center backdrop-blur-sm">
+        <div class="bg-white rounded-[3rem] p-12 max-w-2xl w-full text-center shadow-2xl transform scale-90 transition-transform duration-300 border-8 border-blue-100" id="modal-content">
+            <div id="modal-icon" class="text-[8rem] mb-6 drop-shadow-lg"></div>
+            <h2 id="modal-title" class="text-6xl font-black mb-4 text-gray-800"></h2>
+            <p id="modal-text" class="text-4xl text-gray-600 mb-10 font-bold leading-tight"></p>
+            <button onclick="closeModal()" id="modal-btn" class="bg-blue-500 text-white font-black py-6 px-12 rounded-2xl text-4xl hover:bg-blue-600 transition-all hover:scale-105 border-b-8 border-blue-700 w-full shadow-xl">OK</button>
+        </div>
+    </div>
+
+    <script>
+        // --- GAME DATABASE & CONFIG ---
+        const vocabulary = [
+            { name: 'hamburger', image: 'hamburger_1.png', icon: '🍔', prefix: 'a', category: 'main' },
+            { name: 'hamburgers', image: 'hamburger_2.png', icon: '🍔', prefix: 'two', category: 'main' },
+            { name: 'hot dog', image: 'hotdog_1.png', icon: '🌭', prefix: 'a', category: 'main' },
+            { name: 'hot dogs', image: 'hotdog_2.png', icon: '🌭', prefix: 'two', category: 'main' },
+            { name: 'milk', image: 'milk.png', icon: '🥛', prefix: 'some', category: 'main' },
+            { name: 'juice', image: 'juice.png', icon: '🧃', prefix: 'some', category: 'main' },
+            { name: 'water', image: 'water.png', icon: '💧', prefix: 'some', category: 'main' },
+            { name: 'ice cream', image: 'icecream.png', icon: '🍨', prefix: 'some', category: 'main' },
+            { name: 'apple', image: 'apple.png', icon: '🍎', prefix: 'an', category: 'more' },
+            { name: 'apples', image: 'apples.png', icon: '🍎', prefix: 'two', category: 'more' },
+            { name: 'cake', image: 'cake.png', icon: '🍰', prefix: 'some', category: 'more' },
+            { name: 'cola', image: 'cola.png', icon: '🥤', prefix: 'some', category: 'more' },
+            { name: 'tea', image: 'tea.png', icon: '🍵', prefix: 'some', category: 'more' }
+        ];
+
+        const characters = [
+            { image: 'customer_1.png', icon: '🧑' },
+            { image: 'customer_2.png', icon: '👩' },
+            { image: 'customer_3.png', icon: '👨' },
+            { image: 'customer_4.png', icon: '👧' },
+            { image: 'customer_5.png', icon: '👵' },
+            { image: 'customer_6.png', icon: '👴' }
+        ];
+
+        const teamColors = ['bg-red-500', 'bg-blue-500', 'bg-green-500', 'bg-purple-500', 'bg-pink-500', 'bg-orange-500'];
+
+        // --- GAME STATE ---
+        let teams = [];
+        let roundItems = [];
+        let selectedTargetItem = null;
+        let countdownInterval;
+        let roundPoints = 0;
+        let cardGrid = [];
+        let rewardActive = false;
+        let isFirstFlip = true; 
+        let currentGameView = 'setup';
+        let currentVocabIndex = 0; 
+        let currentVocabMode = ''; 
+        let activeVocab = [];
+        let currentRoundLevel = 3; // Starting difficulty (3 pictures)
+        let gameTimeRemaining = 0;
+        let gameMaxTime = 10;
+        let gameIsPaused = false;
+        let isMemorizePhase = false;
+
+        document.addEventListener("visibilitychange", () => {
+            if (document.hidden) {
+                gameIsPaused = true;
+            } else {
+                const isGameTab = !views.memorize.classList.contains('hidden') || 
+                                  !views.question.classList.contains('hidden') || 
+                                  !views.reveal.classList.contains('hidden') || 
+                                  !views.reward.classList.contains('hidden') ||
+                                  !views.game_menu.classList.contains('hidden');
+                if (isGameTab) {
+                    gameIsPaused = false;
+                }
+            }
+        });
+
+        // Header configuration for dynamic titles
+        const headerConfigs = {
+            'home': '<i class="fa-solid fa-house mr-3 text-blue-600"></i>HOME',
+            'vocabulary': '<i class="fa-solid fa-book-open mr-3 text-blue-600"></i>VOCABULARY',
+            'game': '<i class="fa-solid fa-gamepad mr-3 text-blue-600"></i>GAME',
+            'story': '<i class="fa-solid fa-book mr-3 text-blue-600"></i>STORY',
+            'practice': '<i class="fa-solid fa-pen-to-square mr-3 text-blue-600"></i>PRACTICE',
+            'total': '<i class="fa-solid fa-chart-column mr-3 text-blue-600"></i>TOTAL SCORES'
+        };
+
+        // --- DOM ELEMENTS ---
+        const views = {
+            setup: document.getElementById('view-setup'),
+            vocabulary: document.getElementById('view-vocabulary'),
+            memorize: document.getElementById('view-memorize'),
+            question: document.getElementById('view-question'),
+            reveal: document.getElementById('view-reveal'),
+            reward: document.getElementById('view-reward'),
+            total: document.getElementById('view-total'),
+            game_menu: document.getElementById('view-game-menu'),
+            how_to_play: document.getElementById('view-how-to-play'),
+            practice_menu: document.getElementById('view-practice-menu'),
+            practice_read: document.getElementById('view-practice-read'),
+            practice_gallery: document.getElementById('view-practice-gallery'),
+            story_menu: document.getElementById('view-story-menu'),
+            story_tf: document.getElementById('view-story-tf'),
+            story_seq: document.getElementById('view-story-seq')
+        };
+        const scoreboard = document.getElementById('scoreboard');
+
+        // --- CORE FUNCTIONS ---
+        function updateHeader(page) {
+            const headerTitleEl = document.getElementById('main-header-title');
+            if (headerConfigs[page]) {
+                headerTitleEl.innerHTML = headerConfigs[page];
+            }
+        }
+
+        function switchView(viewName) {
+            Object.values(views).forEach(v => v.classList.add('hidden'));
+            if(views[viewName]) {
+                views[viewName].classList.remove('hidden');
+            }
+
+            if (viewName !== 'setup' && viewName !== 'total' && viewName !== 'vocabulary' && !viewName.startsWith('practice') && !viewName.startsWith('story')) {
+                currentGameView = viewName;
+            }
+        }
+
+        function updateNavStyles(activeNav) {
+            const btns = {
+                'home': document.getElementById('nav-btn-home'),
+                'vocab': document.getElementById('nav-btn-vocab'),
+                'game': document.getElementById('nav-btn-game'),
+                'story': document.getElementById('nav-btn-story'),
+                'practice': document.getElementById('nav-btn-practice'),
+                'total': document.getElementById('nav-btn-total')
+            };
+            
+            // Reset all monitored buttons
+            Object.values(btns).forEach(btn => {
+                if(btn) btn.className = "nav-btn flex flex-col items-center justify-center w-24 py-2 text-gray-400 hover:text-blue-500 hover:scale-110 transition-all rounded-xl hover:bg-blue-50 cursor-pointer";
+            });
+
+            // Apply active styles
+            if (btns[activeNav]) {
+                btns[activeNav].className = "nav-btn flex flex-col items-center justify-center w-28 py-2 text-blue-600 scale-110 transition-all rounded-xl bg-blue-100 border-b-4 border-blue-500 shadow-sm cursor-pointer";
+            }
+        }
+
+        function navTo(page) {
+            gameIsPaused = (page !== 'game'); // Pause timer if leaving game tab
+            
+            if (page === 'home') {
+                updateHeader('home');
+                switchView('setup');
+                updateNavStyles('home');
+            } else if (page === 'vocabulary') {
+                updateHeader('vocabulary');
+                switchView('vocabulary');
+                updateNavStyles('vocab');
+                startVocabSession();
+            } else if (page === 'game') {
+                if (currentGameView === 'setup') {
+                    currentGameView = 'game_menu';
+                }
+                updateHeader('game');
+                switchView(currentGameView);
+                updateNavStyles('game');
+            } else if (page === 'practice') {
+                updateHeader('practice');
+                switchView('practice_menu');
+                updateNavStyles('practice');
+            } else if (page === 'story') {
+                updateHeader('story');
+                switchView('story_menu');
+                updateNavStyles('story');
+            } else if (page === 'total') {
+                updateHeader('total');
+                switchView('total');
+                renderTotalView();
+                updateNavStyles('total');
+            }
+        }
+
+        function startGame(numTeams) {
+            teams = [];
+            for(let i=0; i<numTeams; i++) {
+                teams.push({
+                    id: i,
+                    name: `Team ${i+1}`,
+                    score: 0,
+                    color: teamColors[i]
+                });
+            }
+            renderScoreboard();
+            showModal("Teams Created!", "Teams have been added to the header. Click the tabs below when you are ready to begin.", "fa-users text-blue-500", null);
+        }
+
+        function showHowToPlay() {
+            switchView('how_to_play');
+        }
+
+        function backToGameMenu() {
+            switchView('game_menu');
+        }
+
+        function renderScoreboard() {
+            scoreboard.innerHTML = '';
+            teams.forEach((team) => {
+                const el = document.createElement('button');
+                el.id = `header-team-${team.id}`;
+                el.className = `flex flex-col items-center px-4 py-2 rounded-xl transition-all duration-300 border-2 shadow-md cursor-pointer hover:scale-110 active:scale-95
+                    ${team.color} text-white border-white/50 hover:border-white mx-1`;
+                el.onclick = () => awardPointsToTeam(team.id);
+                el.innerHTML = `
+                    <span class="text-xs font-bold uppercase tracking-widest opacity-90">${team.name}</span>
+                    <span class="text-2xl font-black drop-shadow-sm">${team.score}</span>
+                `;
+                scoreboard.appendChild(el);
+            });
+        }
+
+        // --- STORY PHASE ---
+        let currentStoryTfIndex = 0;
+        let currentStorySeqIndex = 0;
+        
+        const storyTfQuestions = [
+            { image: 'hamburger_1.png', itemText: 'a hamburger', a: true, icon: '🍔' },
+            { image: 'milk.png', itemText: 'some water', a: false, icon: '🥛' },
+            { image: 'hotdog_2.png', itemText: 'two hot dogs', a: true, icon: '🌭' },
+            { image: 'icecream.png', itemText: 'some cake', a: false, icon: '🍨' },
+            { image: 'juice.png', itemText: 'some juice', a: true, icon: '🧃' },
+            { image: 'apple.png', itemText: 'two apples', a: false, icon: '🍎' },
+            { image: 'cola.png', itemText: 'some cola', a: true, icon: '🥤' },
+            { image: 'hamburger_2.png', itemText: 'a hamburger', a: false, icon: '🍔' },
+            { image: 'tea.png', itemText: 'some milk', a: false, icon: '🍵' },
+            { image: 'water.png', itemText: 'some water', a: true, icon: '💧' }
+        ];
+
+        const storySeqSets = [
+            {
+                correct: [
+                    "Hello, what do you want to eat?",
+                    "I want a hamburger, please.",
+                    "Do you want some juice?",
+                    "Yes, thank you!"
+                ]
+            },
+            {
+                correct: [
+                    "Are you hungry?",
+                    "Yes, I want two hot dogs.",
+                    "Here you go.",
+                    "Yummy!"
+                ]
+            }
+        ];
+
+        let seqState = {
+            bank: [], 
+            selected: [] 
+        };
+
+        function startStoryMode(mode) {
+            if (mode === 'tf') {
+                currentStoryTfIndex = 0;
+                switchView('story_tf');
+                renderStoryTf();
+            } else if (mode === 'seq') {
+                currentStorySeqIndex = 0;
+                switchView('story_seq');
+                renderStorySeq();
+            }
+        }
+
+        function renderStoryTf() {
+            const q = storyTfQuestions[currentStoryTfIndex];
+            document.getElementById('story-tf-counter').innerText = `Question ${currentStoryTfIndex + 1} / ${storyTfQuestions.length}`;
+            
+            document.getElementById('story-tf-img-container').innerHTML = `<img src="${q.image}" alt="${q.icon}" class="h-64 w-auto object-contain drop-shadow-xl text-[8rem] flex items-center justify-center text-gray-400">`;
+            document.getElementById('story-tf-question').innerHTML = `I want <span class="text-blue-600 border-b-8 border-blue-400 font-black px-2 lowercase">${q.itemText}</span>.`;
+            
+            const btns = document.querySelectorAll('.story-tf-btn');
+            btns.forEach(btn => {
+                btn.onclick = () => checkStoryTfAnswer(btn.innerText.includes("TRUE"), btn);
+                btn.className = "story-tf-btn w-full bg-gray-50 hover:bg-gray-100 text-gray-500 hover:text-green-600 border-4 border-gray-200 hover:border-green-400 font-black py-8 rounded-3xl text-5xl shadow-md transition-all cursor-pointer";
+            });
+            
+            document.getElementById('btn-story-tf-next').classList.add('hidden');
+        }
+
+        function checkStoryTfAnswer(userAnswer, btnElement) {
+            const isCorrect = userAnswer === storyTfQuestions[currentStoryTfIndex].a;
+            const btns = document.querySelectorAll('.story-tf-btn');
+            
+            btns.forEach(b => {
+                b.onclick = null;
+                b.classList.remove('hover:bg-gray-100', 'cursor-pointer');
+                b.classList.add('opacity-50', 'cursor-default');
+            });
+            
+            btnElement.classList.remove('opacity-50');
+            
+            if (isCorrect) {
+                btnElement.classList.replace('bg-gray-50', 'bg-green-100');
+                btnElement.classList.replace('border-gray-200', 'border-green-500');
+                btnElement.classList.replace('text-gray-500', 'text-green-700');
+            } else {
+                btnElement.classList.replace('bg-gray-50', 'bg-red-100');
+                btnElement.classList.replace('border-gray-200', 'border-red-500');
+                btnElement.classList.replace('text-gray-500', 'text-red-700');
+                
+                btns.forEach(b => {
+                    if (b.innerText.includes(storyTfQuestions[currentStoryTfIndex].a ? "TRUE" : "FALSE")) {
+                        b.classList.remove('opacity-50');
+                        b.classList.replace('bg-gray-50', 'bg-green-100');
+                        b.classList.replace('border-gray-200', 'border-green-500');
+                        b.classList.replace('text-gray-500', 'text-green-700');
+                    }
+                });
+            }
+            
+            document.getElementById('btn-story-tf-next').classList.remove('hidden');
+        }
+
+        function nextStoryTf() {
+            currentStoryTfIndex++;
+            if (currentStoryTfIndex < storyTfQuestions.length) {
+                renderStoryTf();
+            } else {
+                showModal("True or False Complete!", "Awesome job answering the questions!", "fa-star text-yellow-400", () => {
+                    switchView('story_menu');
+                });
+            }
+        }
+
+        // Story Sequencing Logic
+        function renderStorySeq() {
+            const q = storySeqSets[currentStorySeqIndex];
+            document.getElementById('story-seq-counter').innerText = `Set ${currentStorySeqIndex + 1} / ${storySeqSets.length}`;
+            
+            let jumbled = [...q.correct].map((text, idx) => ({ id: idx, text: text, used: false }));
+            jumbled.sort(() => 0.5 - Math.random());
+            
+            if (jumbled.map(j => j.id).join(',') === '0,1,2,3') {
+                jumbled.reverse();
+            }
+
+            seqState.bank = jumbled;
+            seqState.selected = Array(q.correct.length).fill(null);
+            
+            document.getElementById('btn-seq-next').classList.add('hidden');
+            document.getElementById('btn-seq-reveal').classList.remove('hidden');
+
+            updateSeqUI();
+        }
+
+        function updateSeqUI(isRevealed = false) {
+            const leftZone = document.getElementById('seq-left-zone');
+            const rightZone = document.getElementById('seq-right-zone');
+            
+            leftZone.innerHTML = '<h3 class="text-2xl font-black text-gray-500 mb-2 text-center w-full">Sequence (Click to Remove)</h3>';
+            rightZone.innerHTML = '<h3 class="text-2xl font-black text-gray-500 mb-2 text-center w-full">Sentences (Click to Add)</h3>';
+            
+            seqState.selected.forEach((id, index) => {
+                const el = document.createElement('div');
+                if (id !== null) {
+                    const wordObj = seqState.bank.find(w => w.id === id);
+                    const colorClasses = isRevealed ? 'bg-green-100 border-green-500 text-green-800' : 'bg-blue-100 border-blue-500 text-blue-800 hover:scale-101 cursor-pointer';
+                    el.className = `flex items-center text-left font-black text-2xl py-3 px-4 rounded-2xl shadow-sm border-4 transition-transform w-full min-h-[5rem] ${colorClasses}`;
+                    el.innerHTML = `<span class="bg-white rounded-full w-10 h-10 flex items-center justify-center mr-4 shrink-0 border-2 ${isRevealed ? 'border-green-300 text-green-600' : 'border-blue-300 text-blue-600'}">${index + 1}</span> <span class="leading-tight">${wordObj.text}</span>`;
+                    
+                    if (!isRevealed) {
+                        el.onclick = () => {
+                            seqState.selected[index] = null;
+                            wordObj.used = false;
+                            updateSeqUI();
+                        };
+                    }
+                } else {
+                    el.className = "flex items-center text-left bg-white border-4 border-dashed border-gray-300 text-gray-400 font-black text-2xl py-3 px-4 rounded-2xl w-full min-h-[5rem]";
+                    el.innerHTML = `<span class="bg-gray-100 rounded-full w-10 h-10 flex items-center justify-center mr-4 shrink-0 text-gray-400 border-2 border-gray-200">${index + 1}</span> <span class="opacity-50">Drop sentence here...</span>`;
+                }
+                leftZone.appendChild(el);
+            });
+            
+            if (!isRevealed) {
+                seqState.bank.forEach(wordObj => {
+                    const el = document.createElement('button');
+                    if (wordObj.used) {
+                        el.className = "text-left bg-gray-50 text-gray-400 font-black text-2xl py-4 px-6 rounded-2xl border-4 border-gray-200 cursor-not-allowed opacity-50 w-full min-h-[5rem]";
+                        el.innerText = wordObj.text;
+                    } else {
+                        el.className = "text-left bg-white text-gray-700 font-black text-2xl py-4 px-6 rounded-2xl shadow-md transition-transform hover:scale-101 hover:bg-gray-50 border-4 border-gray-200 hover:border-gray-300 cursor-pointer w-full min-h-[5rem] leading-tight";
+                        el.onclick = () => {
+                            const firstEmpty = seqState.selected.indexOf(null);
+                            if (firstEmpty !== -1) {
+                                seqState.selected[firstEmpty] = wordObj.id;
+                                wordObj.used = true;
+                                updateSeqUI();
+                            }
+                        };
+                        el.innerText = wordObj.text;
+                    }
+                    rightZone.appendChild(el);
+                });
+            } else {
+                seqState.bank.forEach(wordObj => {
+                    const el = document.createElement('div');
+                    el.className = "text-left bg-gray-50 text-gray-400 font-black text-2xl py-4 px-6 rounded-2xl border-4 border-gray-200 opacity-50 w-full min-h-[5rem]";
+                    el.innerText = wordObj.text;
+                    rightZone.appendChild(el);
+                });
+            }
+        }
+
+        function revealSeqAnswer() {
+            const q = storySeqSets[currentStorySeqIndex];
+            
+            seqState.selected = q.correct.map(text => seqState.bank.find(w => w.text === text).id);
+            seqState.bank.forEach(w => w.used = true);
+            
+            updateSeqUI(true);
+
+            document.getElementById('btn-seq-reveal').classList.add('hidden');
+            document.getElementById('btn-seq-next').classList.remove('hidden');
+        }
+
+        function nextSeqQuestion() {
+            currentStorySeqIndex++;
+            if (currentStorySeqIndex < storySeqSets.length) {
+                renderStorySeq();
+            } else {
+                showModal("Sequencing Complete!", "You put the story in the perfect order!", "fa-star text-yellow-400", () => {
+                    switchView('story_menu');
+                });
+            }
+        }
+
+
+        // --- PRACTICE PHASE ---
+        let currentPracticeQuestionIndex = 0;
+        let currentPracticeMode = ''; 
+
+        const practiceQuestions = [
+            {
+                image: 'hotdog_1.png', icon: '🌭',
+                prompt: "Choose the correct sentence.",
+                options: [
+                    "I want two hot dogs.",
+                    "I want a hot dog.",
+                    "I want some water."
+                ],
+                correct: 1
+            },
+            {
+                image: 'milk.png', icon: '🥛',
+                prompt: "Choose the correct sentence.",
+                options: [
+                    "I want some milk.",
+                    "I want an apple.",
+                    "I want some tea."
+                ],
+                correct: 0
+            },
+            {
+                image: 'apples.png', icon: '🍎',
+                prompt: "Choose the correct sentence.",
+                options: [
+                    "I want some juice.",
+                    "I want two apples.",
+                    "I want a hamburger."
+                ],
+                correct: 1
+            },
+            {
+                image: 'icecream.png', icon: '🍨',
+                prompt: "Choose the correct sentence.",
+                options: [
+                    "I want some cake.",
+                    "I want a hot dog.",
+                    "I want some ice cream."
+                ],
+                correct: 2
+            },
+            {
+                image: 'hamburger_2.png', icon: '🍔',
+                prompt: "Choose the correct sentence.",
+                options: [
+                    "I want two hamburgers.",
+                    "I want some cola.",
+                    "I want some cake."
+                ],
+                correct: 0
+            }
+        ];
+
+        function startPracticeMode(mode) {
+            currentPracticeMode = mode;
+            if (mode === 'gallery') {
+                switchView('practice_gallery');
+                renderPracticeGallery();
+            } else {
+                currentPracticeQuestionIndex = 0;
+                switchView('practice_read');
+                renderPracticeQuestion();
+            }
+        }
+
+        function renderPracticeGallery() {
+            const container = document.getElementById('practice-gallery-grid');
+            container.innerHTML = '';
+            
+            vocabulary.forEach(item => {
+                const el = document.createElement('div');
+                el.className = "bg-gray-50 p-6 rounded-3xl shadow-md border-4 border-gray-200 flex flex-col items-center justify-center transform hover:scale-105 transition-transform";
+                el.innerHTML = `
+                    <div class="h-32 xl:h-40 flex items-center justify-center mb-6 w-full">
+                        <img src="${item.image}" alt="${item.icon}" class="h-full w-auto object-contain drop-shadow-md text-[6rem] flex items-center justify-center text-gray-400">
+                    </div>
+                    <div class="text-2xl xl:text-3xl font-black text-blue-600 bg-blue-50 px-4 py-3 rounded-2xl border-4 border-blue-200 text-center w-full">
+                        I want <span class="lowercase">${item.prefix} ${item.name}</span>.
+                    </div>
+                `;
+                container.appendChild(el);
+            });
+        }
+
+        function renderPracticeQuestion() {
+            const q = practiceQuestions[currentPracticeQuestionIndex];
+            
+            document.getElementById('practice-counter').innerText = `Question ${currentPracticeQuestionIndex + 1} / ${practiceQuestions.length}`;
+            
+            document.getElementById('practice-img').outerHTML = `<img id="practice-img" src="${q.image}" alt="${q.icon}" class="w-64 h-64 object-contain drop-shadow-xl z-10 text-[8rem] flex items-center justify-center text-gray-400">`;
+            
+            document.getElementById('practice-prompt').innerHTML = q.prompt;
+            
+            const optionsContainer = document.getElementById('practice-options');
+            optionsContainer.innerHTML = '';
+            
+            const labels = ['A', 'B', 'C'];
+            
+            q.options.forEach((opt, idx) => {
+                const btn = document.createElement('button');
+                btn.className = "practice-option-btn w-full text-left bg-gray-50 border-4 border-gray-200 p-6 rounded-2xl text-[2rem] font-bold text-gray-700 hover:bg-blue-50 hover:border-blue-300 transition-colors flex items-center shadow-sm";
+                btn.onclick = () => checkPracticeAnswer(idx, btn);
+                btn.innerHTML = `
+                    <span class="text-blue-500 mr-6 text-[2.5rem] font-black w-14 h-14 flex items-center justify-center bg-white border-4 border-blue-200 rounded-full shrink-0">${labels[idx]}</span> 
+                    <span class="flex-1 leading-tight">${opt}</span> 
+                    <i class="result-icon fa-solid hidden text-[3rem] ml-4 shrink-0"></i>
+                `;
+                optionsContainer.appendChild(btn);
+            });
+            
+            document.getElementById('btn-practice-next').classList.add('hidden');
+        }
+
+        function checkPracticeAnswer(selectedIndex, btnElement) {
+            const q = practiceQuestions[currentPracticeQuestionIndex];
+            const allBtns = document.querySelectorAll('.practice-option-btn');
+            
+            allBtns.forEach(b => {
+                b.onclick = null;
+                b.classList.remove('hover:bg-blue-50', 'hover:border-blue-300', 'cursor-pointer');
+                b.classList.add('cursor-default');
+            });
+            
+            if (selectedIndex === q.correct) {
+                btnElement.classList.replace('bg-gray-50', 'bg-green-100');
+                btnElement.classList.replace('border-gray-200', 'border-green-500');
+                btnElement.classList.replace('text-gray-700', 'text-green-800');
+                const icon = btnElement.querySelector('.result-icon');
+                icon.classList.remove('hidden');
+                icon.classList.add('fa-check', 'text-green-600');
+            } else {
+                btnElement.classList.replace('bg-gray-50', 'bg-red-100');
+                btnElement.classList.replace('border-gray-200', 'border-red-500');
+                btnElement.classList.replace('text-gray-700', 'text-red-800');
+                const icon = btnElement.querySelector('.result-icon');
+                icon.classList.remove('hidden');
+                icon.classList.add('fa-xmark', 'text-red-600');
+                
+                const correctBtn = allBtns[q.correct];
+                correctBtn.classList.replace('bg-gray-50', 'bg-green-100');
+                correctBtn.classList.replace('border-gray-200', 'border-green-500');
+                correctBtn.classList.replace('text-gray-700', 'text-green-800');
+                const correctIcon = correctBtn.querySelector('.result-icon');
+                correctIcon.classList.remove('hidden');
+                correctIcon.classList.add('fa-check', 'text-green-600');
+            }
+            
+            document.getElementById('btn-practice-next').classList.remove('hidden');
+        }
+
+        function nextPracticeQuestion() {
+            currentPracticeQuestionIndex++;
+            if (currentPracticeQuestionIndex < practiceQuestions.length) {
+                renderPracticeQuestion();
+            } else {
+                showModal("Practice Complete!", "Great job finishing all 5 practice questions!", "fa-star text-yellow-400", () => {
+                    switchView('practice_menu'); 
+                });
+            }
+        }
+
+        function startVocabSession() {
+            activeVocab = vocabulary.filter(v => v.category === 'main');
+            currentVocabIndex = 0;
+            document.getElementById('vocab-phase-menu').classList.remove('hidden');
+            document.getElementById('vocab-phase-learn').classList.add('hidden');
+            document.getElementById('vocab-phase-spell').classList.add('hidden');
+        }
+
+        function startVocabMode(mode) {
+            currentVocabMode = mode;
+            currentVocabIndex = 0;
+            document.getElementById('vocab-phase-menu').classList.add('hidden');
+            
+            if (mode === 'learn') {
+                activeVocab = vocabulary.filter(v => v.category === 'main');
+                renderVocabLearn();
+            } else if (mode === 'more') {
+                activeVocab = vocabulary.filter(v => v.category === 'more');
+                renderVocabLearn();
+            } else {
+                activeVocab = vocabulary.filter(v => v.category === 'main');
+                goToVocabSpell();
+            }
+        }
+
+        function renderVocabLearn() {
+            document.getElementById('vocab-phase-learn').classList.remove('hidden');
+            document.getElementById('vocab-phase-spell').classList.add('hidden');
+            
+            const item = activeVocab[currentVocabIndex];
+            
+            const cardEl = document.getElementById('vocab-card');
+            
+            if (cardEl.classList.contains('is-flipped')) {
+                cardEl.classList.remove('is-flipped');
+                setTimeout(() => {
+                    document.getElementById('vocab-card-front').innerHTML = `<img src="${item.image}" alt="${item.icon}" class="h-[24rem] w-auto object-contain drop-shadow-xl text-[12rem] flex items-center justify-center text-gray-400">`;
+                    document.getElementById('vocab-card-back').innerHTML = `<div class="text-[4.5rem] font-black text-gray-700 tracking-wide drop-shadow-sm leading-tight text-center">I want <span class="text-blue-600 lowercase">${item.prefix} ${item.name}</span>.</div>`;
+                }, 300);
+            } else {
+                document.getElementById('vocab-card-front').innerHTML = `<img src="${item.image}" alt="${item.icon}" class="h-[24rem] w-auto object-contain drop-shadow-xl text-[12rem] flex items-center justify-center text-gray-400">`;
+                document.getElementById('vocab-card-back').innerHTML = `<div class="text-[4.5rem] font-black text-gray-700 tracking-wide drop-shadow-sm leading-tight text-center">I want <span class="text-blue-600 lowercase">${item.prefix} ${item.name}</span>.</div>`;
+            }
+        }
+
+        function flipVocabCard() {
+            const cardEl = document.getElementById('vocab-card');
+            if (cardEl.classList.contains('is-flipped')) return;
+            cardEl.classList.add('is-flipped');
+        }
+
+        function createSpellLetters(chars, isFixed) {
+            const lettersContainer = document.getElementById('spell-letters');
+            lettersContainer.innerHTML = '';
+            
+            let boxClass = chars.length > 8 
+                ? "w-16 sm:w-20 md:w-28 h-24 sm:h-28 md:h-36 text-[4rem] md:text-[5.5rem]" 
+                : "w-20 sm:w-24 md:w-32 h-28 md:h-40 text-[4.5rem] md:text-[6rem]";
+                
+            chars.forEach(char => {
+                if(char === '-' || char === ' ') {
+                    lettersContainer.innerHTML += `<div class="w-8 sm:w-12 h-28 flex items-center justify-center text-[5rem] font-black text-gray-400">${char}</div>`;
+                } else {
+                    let colorClass = isFixed 
+                        ? "bg-green-100 border-green-500 text-green-700 shadow-xl transform scale-110 animate-pop" 
+                        : "bg-gray-50 border-gray-300 text-gray-700 shadow-2xl";
+                    lettersContainer.innerHTML += `<div class="${boxClass} border-8 rounded-[2rem] flex items-center justify-center font-black transition-all duration-300 ${colorClass} m-1 md:m-2">${char}</div>`;
+                }
+            });
+        }
+
+        function goToVocabSpell() {
+            document.getElementById('vocab-phase-learn').classList.add('hidden');
+            document.getElementById('vocab-phase-spell').classList.remove('hidden');
+            
+            const item = activeVocab[currentVocabIndex];
+            document.getElementById('spell-icon').innerHTML = `<img src="${item.image}" alt="${item.icon}" class="h-64 md:h-80 w-auto object-contain drop-shadow-xl mx-auto text-[10rem] flex items-center justify-center text-gray-400">`;
+            
+            document.getElementById('spell-letters').className = "flex flex-row flex-nowrap justify-center gap-1 md:gap-3 mb-14 min-h-[8rem] w-full px-2";
+            
+            let chars = item.name.split('');
+            let jumbled = [...chars].sort(() => 0.5 - Math.random());
+            
+            if(chars.length > 1 && jumbled.join('') === item.name) {
+                jumbled.reverse();
+            }
+
+            createSpellLetters(jumbled, false);
+
+            document.getElementById('spell-hammer-btn').classList.remove('hidden');
+            document.getElementById('spell-next-btn').classList.add('hidden');
+        }
+
+        function fixSpelling() {
+            const item = activeVocab[currentVocabIndex];
+            createSpellLetters(item.name.split(''), true);
+
+            document.getElementById('spell-hammer-btn').classList.add('hidden');
+            document.getElementById('spell-next-btn').classList.remove('hidden');
+        }
+
+        function nextVocabWord() {
+            currentVocabIndex = (currentVocabIndex + 1) % activeVocab.length;
+            if (currentVocabMode === 'learn' || currentVocabMode === 'more') {
+                renderVocabLearn();
+            } else {
+                goToVocabSpell();
+            }
+        }
+
+        // --- GAME LOGIC ---
+        function beginNewGame() {
+            currentRoundLevel = 3;
+            startRound();
+        }
+
+        function nextRound() {
+            document.getElementById('btn-next-turn').classList.remove('hidden');
+            currentRoundLevel = Math.min(currentRoundLevel + 1, 6);
+            startRound();
+        }
+
+        function startRound() {
+            renderScoreboard();
+            generateRoundItems();
+            switchView('memorize');
+            
+            const container = document.getElementById('memorize-items');
+            container.innerHTML = '';
+            
+            const colsClass = 'grid-cols-' + currentRoundLevel;
+            container.className = `grid ${colsClass} gap-4 md:gap-6 w-full px-2 max-w-[98vw] shrink-0 mx-auto`;
+
+            roundItems.forEach(item => {
+                const el = document.createElement('div');
+                el.className = "bg-white p-6 rounded-[2rem] shadow-xl border-b-[8px] border-gray-300 flex flex-col items-center justify-center animate-pop transform hover:scale-105 transition-transform w-full";
+                el.innerHTML = `
+                    <div class="h-32 xl:h-48 flex items-center justify-center mb-6 w-full">
+                        <img src="${item.charImage}" alt="${item.charIcon}" class="h-full w-auto object-contain text-5xl text-gray-400 flex items-center justify-center">
+                    </div>
+                    <div class="text-3xl xl:text-4xl font-black text-black bg-gray-50 px-4 py-2 md:px-6 md:py-3 rounded-2xl border-4 border-gray-400 whitespace-nowrap lowercase w-full text-center">${item.food}</div>
+                `;
+                container.appendChild(el);
+            });
+
+            isMemorizePhase = true;
+            gameIsPaused = false;
+            gameMaxTime = currentRoundLevel >= 5 ? 15 : 10;
+            gameTimeRemaining = gameMaxTime;
+            
+            updateTimerUI();
+
+            clearInterval(countdownInterval);
+            countdownInterval = setInterval(() => {
+                if (gameIsPaused || !isMemorizePhase) return;
+
+                gameTimeRemaining--;
+                updateTimerUI();
+                
+                if(gameTimeRemaining > 0 && gameTimeRemaining <= 3) {
+                    window.speechSynthesis.cancel();
+                    const msg = new SpeechSynthesisUtterance(gameTimeRemaining.toString());
+                    msg.rate = 1.2;
+                    window.speechSynthesis.speak(msg);
+                }
+
+                if(gameTimeRemaining <= 0) {
+                    clearInterval(countdownInterval);
+                    isMemorizePhase = false;
+                    showQuestionPhase();
+                }
+            }, 1000);
+        }
+
+        function updateTimerUI() {
+            document.getElementById('timer-text').innerText = gameTimeRemaining;
+            const percent = (gameTimeRemaining / gameMaxTime) * 100;
+            const bar = document.getElementById('timer-bar');
+            bar.style.width = `${percent}%`;
+            
+            if(gameTimeRemaining <= 5) bar.style.backgroundColor = '#ef4444'; 
+            else if((gameTimeRemaining <= 8 && gameMaxTime === 10) || (gameTimeRemaining <= 10 && gameMaxTime === 15)) bar.style.backgroundColor = '#eab308'; 
+            else bar.style.backgroundColor = '#3b82f6';
+        }
+
+        function generateRoundItems() {
+            let mainVocab = vocabulary.filter(v => v.category === 'main');
+            let shuffledVocab = [...mainVocab].sort(() => 0.5 - Math.random());
+            let shuffledChars = [...characters].sort(() => 0.5 - Math.random());
+            
+            roundItems = shuffledVocab.slice(0, currentRoundLevel).map((item, index) => ({
+                food: item.name,
+                foodImage: item.image,
+                foodIcon: item.icon,
+                prefix: item.prefix,
+                charImage: shuffledChars[index].image,
+                charIcon: shuffledChars[index].icon
+            }));
+
+            selectedTargetItem = roundItems[Math.floor(Math.random() * roundItems.length)];
+        }
+
+        function showQuestionPhase() {
+            switchView('question');
+            
+            // Setup Left Side: Question
+            document.getElementById('q-question-text').innerText = `What do you want to eat?`;
+            document.getElementById('question-icon').innerHTML = `<img src="${selectedTargetItem.charImage}" alt="${selectedTargetItem.charIcon}" class="h-48 w-48 object-contain text-[8rem] flex items-center justify-center text-gray-400">`;
+            
+            // Setup Right Side: Grammar Pattern
+            document.getElementById('q-pronoun-start').innerText = `I want`;
+            document.getElementById('q-blank').innerText = "________";
+            
+            // Render clickable choices - Strictly 3 options max
+            const choicesEl = document.getElementById('price-choices');
+            document.querySelector('#price-choices').previousElementSibling.innerText = "Select the Food";
+            
+            let correctFood = selectedTargetItem.food;
+            let wrongFoods = roundItems.map(i => i.food).filter(p => p !== correctFood).sort(() => 0.5 - Math.random());
+            let finalChoices = [correctFood, ...wrongFoods.slice(0, 2)].sort(() => 0.5 - Math.random());
+            
+            choicesEl.innerHTML = finalChoices.map(p => 
+                `<button onclick="selectOption(this, '${p}')" class="price-choice-btn bg-white hover:bg-gray-100 text-black font-black text-4xl py-6 px-10 rounded-3xl border-4 border-gray-300 shadow-xl transition-colors lowercase m-2">
+                    ${p}
+                </button>`
+            ).join('');
+        }
+
+        function selectOption(btnElement, foodName) {
+            let itemPrefix = "";
+            let item = roundItems.find(i => i.food === foodName);
+            if (item) {
+                itemPrefix = item.prefix;
+            } else {
+                item = vocabulary.find(v => v.name === foodName);
+                if (item) itemPrefix = item.prefix;
+            }
+            
+            document.getElementById('q-blank').innerText = `${itemPrefix} ${foodName}`;
+
+            const allBtns = document.querySelectorAll('.price-choice-btn');
+            allBtns.forEach(btn => {
+                btn.classList.remove('bg-gray-800', 'text-white', 'border-gray-900');
+                btn.classList.add('bg-white', 'text-black', 'border-gray-300');
+            });
+
+            btnElement.classList.remove('bg-white', 'text-black', 'border-gray-300');
+            btnElement.classList.add('bg-gray-800', 'text-white', 'border-gray-900');
+        }
+
+        function revealAnswer() {
+            switchView('reveal');
+            
+            document.getElementById('reveal-sentence').innerText = `I want ${selectedTargetItem.prefix} ${selectedTargetItem.food}.`;
+
+            const container = document.getElementById('reveal-items');
+            container.innerHTML = '';
+            
+            const colsClass = 'grid-cols-' + currentRoundLevel;
+            container.className = `grid ${colsClass} gap-4 md:gap-8 w-full px-2 max-w-[98vw] shrink-0 mx-auto`;
+            
+            roundItems.forEach(item => {
+                const isTarget = item.charImage === selectedTargetItem.charImage;
+                const el = document.createElement('div');
+                
+                el.className = `relative bg-white p-6 rounded-[2rem] shadow-xl border-b-[8px] flex flex-col items-center justify-center transition-all duration-500 w-full
+                    ${isTarget ? 'border-red-500 scale-105 z-10' : 'border-gray-300 opacity-50 scale-95'}`;
+                
+                let circleHtml = isTarget ? `
+                    <div class="absolute -inset-3 border-[6px] border-red-500 rounded-3xl z-20 pointer-events-none animate-circle"></div>
+                    <div class="absolute -inset-3 border-[6px] border-red-500 rounded-3xl z-20 pointer-events-none"></div>
+                ` : '';
+
+                el.innerHTML = `
+                    ${circleHtml}
+                    <div class="h-28 xl:h-36 flex items-center justify-center mb-4 drop-shadow-lg w-full">
+                        <img src="${item.charImage}" alt="${item.charIcon}" class="h-full w-auto object-contain text-5xl text-gray-400 flex items-center justify-center">
+                    </div>
+                    <div class="text-4xl xl:text-5xl font-black text-black ${isTarget ? 'bg-red-100 border-red-500' : 'bg-gray-50 border-gray-400'} px-6 py-4 rounded-2xl border-4 whitespace-nowrap lowercase mt-4 w-full text-center">${item.food}</div>
+                `;
+                container.appendChild(el);
+            });
+        }
+
+        function handleIncorrect() {
+            showModal("Oops!", "Let's try a new round!", "fa-face-frown text-red-500", () => {
+                nextRound();
+            });
+        }
+
+        function handleCorrect() {
+            startRewardPhase();
+        }
+
+        // --- REWARD PHASE ---
+        function startRewardPhase() {
+            switchView('reward');
+            roundPoints = 0;
+            rewardActive = true;
+            isFirstFlip = true;
+            updateRewardUI();
+            document.getElementById('btn-next-turn').classList.remove('hidden');
+
+            cardGrid = Array(12).fill(null).map((_, i) => ({
+                id: i,
+                type: i < 3 ? 'bomb' : 'point',
+                revealed: false
+            }));
+            cardGrid.sort(() => 0.5 - Math.random()); 
+
+            const gridEl = document.getElementById('cards-grid');
+            gridEl.innerHTML = '';
+            
+            cardGrid.forEach((card, index) => {
+                const gifSrc = card.type === 'bomb' ? 'bomb.gif' : 'coin.gif';
+                const cardAlt = card.type === 'bomb' ? '💣' : '⭐';
+                const cardHtml = `
+                    <div class="scene">
+                        <div class="card" id="card-${index}" onclick="flipCard(${index})">
+                            <div class="card-inner">
+                                <div class="card-face card-front font-black">
+                                    ${index + 1}
+                                </div>
+                                <div class="card-face card-back" id="card-back-${index}">
+                                    <img src="${gifSrc}" alt="${cardAlt}" class="w-[70%] h-[70%] object-contain drop-shadow-md pointer-events-none card-gif text-[5rem] flex items-center justify-center text-gray-400">
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+                gridEl.insertAdjacentHTML('beforeend', cardHtml);
+            });
+        }
+
+        function flipCard(index) {
+            if (!rewardActive || cardGrid[index].revealed) return;
+            
+            if (isFirstFlip) {
+                if (cardGrid[index].type === 'bomb') {
+                    const pointIndex = cardGrid.findIndex(c => c.type === 'point' && !c.revealed);
+                    if (pointIndex !== -1) {
+                        cardGrid[index].type = 'point';
+                        cardGrid[pointIndex].type = 'bomb';
+                        
+                        document.querySelector(`#card-back-${index} img`).src = 'coin.gif';
+                        document.querySelector(`#card-back-${index} img`).alt = '⭐';
+                        document.querySelector(`#card-back-${pointIndex} img`).src = 'bomb.gif';
+                        document.querySelector(`#card-back-${pointIndex} img`).alt = '💣';
+                        
+                        document.getElementById(`card-back-${index}`).className = `card-face card-back point`;
+                        document.getElementById(`card-back-${pointIndex}`).className = `card-face card-back bomb`;
+                    }
+                }
+                isFirstFlip = false; 
+            }
+
+            const backEl = document.getElementById(`card-back-${index}`);
+            backEl.classList.add(cardGrid[index].type);
+
+            cardGrid[index].revealed = true;
+            const cardEl = document.getElementById(`card-${index}`);
+            cardEl.classList.add('is-flipped');
+
+            if (cardGrid[index].type === 'bomb') {
+                handleBomb();
+            } else {
+                handlePoint();
+            }
+        }
+
+        function handlePoint() {
+            const pointAudio = document.getElementById('audio-coin');
+            if (pointAudio) {
+                pointAudio.currentTime = 0;
+                pointAudio.play().catch(e => console.warn("Audio playback failed for coin.mp3", e));
+            }
+
+            roundPoints++;
+            updateRewardUI();
+            
+            if (roundPoints === 9) {
+                rewardActive = false;
+                setTimeout(() => {
+                    showModal("Perfect Run!", "You found all the stars! Click a team to bank the points.", "fa-star text-yellow-400", null);
+                }, 800);
+            }
+        }
+
+        function handleBomb() {
+            const bombAudio = document.getElementById('audio-bomb');
+            if (bombAudio) {
+                bombAudio.currentTime = 0;
+                bombAudio.play().catch(e => console.warn("Audio playback failed for bomb.mp3", e));
+            }
+
+            rewardActive = false;
+            roundPoints = 0;
+            updateRewardUI();
+            
+            cardGrid.forEach((card, idx) => {
+                if (!card.revealed) {
+                    card.revealed = true;
+                    const backEl = document.getElementById(`card-back-${idx}`);
+                    backEl.classList.add(card.type); 
+                    
+                    const cardEl = document.getElementById(`card-${idx}`);
+                    cardEl.classList.add('is-flipped');
+                    cardEl.style.opacity = '0.6'; 
+                }
+            });
+            
+            document.getElementById('main-container').classList.add('shake-screen');
+            document.getElementById('flash-overlay').classList.add('flash-active');
+            
+            setTimeout(() => {
+                document.getElementById('main-container').classList.remove('shake-screen');
+                document.getElementById('flash-overlay').classList.remove('flash-active');
+                
+                showModal("BOOM!", "You hit a bomb and lost the points for this round!", "fa-bomb text-red-600", () => {
+                });
+            }, 1800);
+        }
+
+        function updateRewardUI() {
+            document.getElementById('round-points-display').innerText = roundPoints;
+        }
+
+        function awardPointsToTeam(teamId) {
+            const team = teams.find(t => t.id === teamId);
+
+            const pointAudio = document.getElementById('audio-coin');
+            if (pointAudio) {
+                pointAudio.currentTime = 0;
+                pointAudio.play().catch(e => console.warn("Audio playback failed for coin.mp3", e));
+            }
+
+            if (!views.reward.classList.contains('hidden') && roundPoints > 0) {
+                team.score += roundPoints;
+                const pointsGiven = roundPoints; 
+                
+                roundPoints = 0;
+                rewardActive = false; 
+                renderScoreboard();
+
+                cardGrid.forEach((card, idx) => {
+                    if (!card.revealed) {
+                        card.revealed = true;
+                        const backEl = document.getElementById(`card-back-${idx}`);
+                        backEl.classList.add(card.type); 
+                        
+                        const cardEl = document.getElementById(`card-${idx}`);
+                        cardEl.classList.add('is-flipped');
+                        cardEl.style.opacity = '0.6'; 
+                    }
+                });
+                
+                showModal("Banked!", `${pointsGiven} points added to ${team.name}!`, "fa-piggy-bank text-green-500", () => {
+                });
+            } else {
+                team.score += 1;
+                renderScoreboard();
+                
+                const newEl = document.getElementById(`header-team-${teamId}`);
+                if (newEl) {
+                    newEl.classList.add('scale-110', 'ring-4', 'ring-white');
+                    setTimeout(() => newEl.classList.remove('scale-110', 'ring-4', 'ring-white'), 200);
+                }
+                
+                if (!views.total.classList.contains('hidden')) {
+                    renderTotalView();
+                }
+            }
+        }
+
+        // --- TOTAL/MANAGEMENT PHASE ---
+        function renderTotalView() {
+            const container = document.getElementById('total-grid');
+            container.innerHTML = '';
+            
+            teams.forEach(team => {
+                const el = document.createElement('div');
+                el.className = `bg-white p-8 rounded-[2rem] shadow-xl border-b-[8px] border-gray-200 flex flex-col items-center justify-center relative overflow-hidden transition-all duration-300`;
+                el.id = `total-card-${team.id}`;
+                
+                el.innerHTML = `
+                    <div class="absolute top-0 left-0 w-full h-4 ${team.color}"></div>
+                    <h3 class="text-4xl font-bold text-gray-700 capitalize mb-4 mt-2">${team.name}</h3>
+                    <div class="text-[7rem] font-black mb-8 ${team.color.replace('bg-', 'text-')} drop-shadow-md">${team.score}</div>
+                    
+                    <div class="flex gap-4 w-full">
+                        <button onclick="modifyScore(${team.id}, -1)" class="flex-1 bg-red-100 hover:bg-red-200 text-red-600 font-black py-4 rounded-xl text-2xl border-b-4 border-red-300 transition-transform hover:scale-105" title="Boink!">
+                            <i class="fa-solid fa-hammer mr-2"></i> Boink (-1)
+                        </button>
+                        <button onclick="modifyScore(${team.id}, 1)" class="flex-1 bg-green-100 hover:bg-green-200 text-green-600 font-black py-4 rounded-xl text-2xl border-b-4 border-green-300 transition-transform hover:scale-105">
+                            <i class="fa-solid fa-plus mr-2"></i> Add (+1)
+                        </button>
+                    </div>
+                `;
+                container.appendChild(el);
+            });
+        }
+
+        function modifyScore(teamId, amount) {
+            const team = teams.find(t => t.id === teamId);
+            team.score += amount;
+            
+            if (team.score < 0) team.score = 0; 
+            
+            if (amount < 0) {
+                const card = document.getElementById(`total-card-${team.id}`);
+                card.classList.add('shake-screen');
+                setTimeout(() => card.classList.remove('shake-screen'), 600);
+            }
+
+            renderScoreboard();
+            renderTotalView();
+        }
+
+        // --- CUSTOM MODAL ---
+        let modalCallback = null;
+        function showModal(title, text, iconClass, callback) {
+            document.getElementById('modal-title').innerText = title;
+            document.getElementById('modal-text').innerText = text;
+            document.getElementById('modal-icon').className = `fa-solid ${iconClass} mb-4`;
+            
+            const modal = document.getElementById('custom-modal');
+            const content = document.getElementById('modal-content');
+            
+            modal.classList.remove('hidden');
+            setTimeout(() => {
+                content.classList.remove('scale-90');
+                content.classList.add('scale-100');
+            }, 10);
+
+            modalCallback = callback;
+        }
+
+        function closeModal() {
+            const modal = document.getElementById('custom-modal');
+            const content = document.getElementById('modal-content');
+            
+            content.classList.remove('scale-100');
+            content.classList.add('scale-90');
+            
+            setTimeout(() => {
+                modal.classList.add('hidden');
+                if (modalCallback) modalCallback();
+            }, 300);
+        }
+
+    </script>
+</body>
+</html>
